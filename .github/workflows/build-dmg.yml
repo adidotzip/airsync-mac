@@ -64,8 +64,8 @@ jobs:
           set -euo pipefail
 
           APP_PATH="$RUNNER_TEMP/AirSync.xcarchive/Products/Applications/AirSync.app"
-          STAGING="$RUNNER_TEMP/dmg-staging"
-          OUTPUT="$RUNNER_TEMP/AirSync.dmg"
+          STAGING="$GITHUB_WORKSPACE/dmg-staging"
+          OUTPUT="$GITHUB_WORKSPACE/AirSync.dmg"
 
           if [ ! -d "$APP_PATH" ]; then
             echo "AirSync.app was not found in the archive."
@@ -73,9 +73,12 @@ jobs:
             exit 1
           fi
 
+          rm -rf "$STAGING" "$OUTPUT"
           mkdir -p "$STAGING"
           ditto "$APP_PATH" "$STAGING/AirSync.app"
           ln -s /Applications "$STAGING/Applications"
+          test -d "$STAGING/AirSync.app"
+          ls -la "$STAGING"
 
           hdiutil create \
             -volname "AirSync" \
@@ -85,15 +88,15 @@ jobs:
             "$OUTPUT"
 
           hdiutil verify "$OUTPUT"
-          shasum -a 256 "$OUTPUT" > "$RUNNER_TEMP/AirSync.dmg.sha256"
+          shasum -a 256 "$OUTPUT" > "$GITHUB_WORKSPACE/AirSync.dmg.sha256"
 
       - name: Upload DMG
         uses: actions/upload-artifact@v4
         with:
           name: AirSync-macOS-DMG
           path: |
-            ${{ runner.temp }}/AirSync.dmg
-            ${{ runner.temp }}/AirSync.dmg.sha256
+            ${{ github.workspace }}/AirSync.dmg
+            ${{ github.workspace }}/AirSync.dmg.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
