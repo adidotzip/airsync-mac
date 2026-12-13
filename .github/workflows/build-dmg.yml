@@ -21,7 +21,7 @@ concurrency:
 jobs:
   build:
     name: Archive and package DMG
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 45
 
     steps:
@@ -31,7 +31,7 @@ jobs:
       - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: '26.4.1'
+          xcode-version: '27.2'
 
       - name: Show build environment
         run: |
