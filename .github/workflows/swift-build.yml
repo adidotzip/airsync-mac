@@ -1,4 +1,4 @@
-name: Swift Build and Debug Release
+name: Swift Build
 
 on:
   workflow_dispatch:
@@ -10,9 +10,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: swift-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: macos-latest
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
@@ -23,61 +28,49 @@ jobs:
         with:
           xcode-version: latest
 
-      - name: Show available schemes
-        run: xcodebuild -list -project AirSync.xcodeproj
+      - name: Show available schemes and configurations
+        run: |
+          xcodebuild -version
+          xcodebuild -list -project AirSync.xcodeproj
 
-      - name: Build Debug
+      - name: Resolve Swift packages
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project AirSync.xcodeproj \
+            -scheme "AirSync Self Compiled"
+
+      - name: Build AirSync
         run: |
           set -o pipefail
           xcodebuild \
             -project AirSync.xcodeproj \
             -scheme "AirSync Self Compiled" \
-            -configuration Debug \
-            -derivedDataPath "$RUNNER_TEMP/DerivedData-Debug" \
+            -configuration "Self Compiled" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
             build
 
-      - name: Build Release
-        run: |
-          set -o pipefail
-          xcodebuild \
-            -project AirSync.xcodeproj \
-            -scheme "AirSync Self Compiled" \
-            -configuration Release \
-            -derivedDataPath "$RUNNER_TEMP/DerivedData-Release" \
-            CODE_SIGNING_ALLOWED=NO \
-            build
-
-      - name: Archive Debug Build Artifacts
-        if: success()
+      - name: Package build artifact
         run: |
           set -euo pipefail
-          APP_PATH="$RUNNER_TEMP/DerivedData-Debug/Build/Products/Debug/AirSync.app"
-          mkdir -p build-artifacts/Debug
-          test -d "$APP_PATH" || { echo "Debug AirSync.app not found"; find "$RUNNER_TEMP/DerivedData-Debug/Build/Products" -maxdepth 4 -print; exit 1; }
-          ditto "$APP_PATH" build-artifacts/Debug/AirSync.app
+          APP_PATH="$RUNNER_TEMP/DerivedData/Build/Products/Self Compiled/AirSync.app"
+          mkdir -p build-artifacts
+          if [ ! -d "$APP_PATH" ]; then
+            echo "AirSync.app was not found at: $APP_PATH"
+            find "$RUNNER_TEMP/DerivedData/Build/Products" -maxdepth 5 -print
+            exit 1
+          fi
+          ditto "$APP_PATH" build-artifacts/AirSync.app
         shell: bash
 
-      - name: Archive Release Build Artifacts
-        if: success()
-        run: |
-          set -euo pipefail
-          APP_PATH="$RUNNER_TEMP/DerivedData-Release/Build/Products/Release/AirSync.app"
-          mkdir -p build-artifacts/Release
-          test -d "$APP_PATH" || { echo "Release AirSync.app not found"; find "$RUNNER_TEMP/DerivedData-Release/Build/Products" -maxdepth 4 -print; exit 1; }
-          ditto "$APP_PATH" build-artifacts/Release/AirSync.app
-        shell: bash
-
-      - name: Upload Debug Build Artifacts
+      - name: Upload AirSync build
         uses: actions/upload-artifact@v4
         with:
-          name: AirSync-Debug
-          path: build-artifacts/Debug
+          name: AirSync-Self-Compiled
+          path: build-artifacts/AirSync.app
           if-no-files-found: error
-
-      - name: Upload Release Build Artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: AirSync-Release
-          path: build-artifacts/Release
-          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
